@@ -1,0 +1,52 @@
+package auth_service.security;
+
+import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.SignatureAlgorithm;
+
+import java.util.Date;
+import java.util.List;
+
+import io.jsonwebtoken.security.Keys;
+import java.nio.charset.StandardCharsets;
+import javax.crypto.SecretKey;
+
+public class JwtUtil {
+
+   private static final String SECRET_KEY = "mysecretkeymysecretkeymysecretkey12"; // 32 chars for HS256
+    
+    private static final long ACCESS_TOKEN_VALIDITY = 86400000; // 1 day in milliseconds
+    private static final long REFRESH_TOKEN_VALIDITY = 604800000; // 7 days in milliseconds
+
+
+    public static String generateAccessToken(String email, List<String> roles) {
+    SecretKey key = Keys.hmacShaKeyFor(SECRET_KEY.getBytes(StandardCharsets.UTF_8));
+    return Jwts.builder()
+            .setSubject(email)
+            .claim("roles", roles) // Add roles as a claim
+            .setIssuedAt(new Date())
+            .setExpiration(new Date(System.currentTimeMillis() + ACCESS_TOKEN_VALIDITY))
+            .signWith(key, SignatureAlgorithm.HS256)
+            .compact();
+}
+
+    public static String generateRefreshToken(String email) {
+        SecretKey key = Keys.hmacShaKeyFor(SECRET_KEY.getBytes(StandardCharsets.UTF_8));
+        return Jwts.builder()
+                .setSubject(email)
+                .setIssuedAt(new Date())
+                .setExpiration(new Date(System.currentTimeMillis() + REFRESH_TOKEN_VALIDITY))
+                .signWith(key, SignatureAlgorithm.HS256)
+                .compact();
+    }
+
+    public static Claims getClaimsFromToken(String token) {
+        SecretKey key = Keys.hmacShaKeyFor(SECRET_KEY.getBytes(StandardCharsets.UTF_8));
+        return Jwts.parserBuilder()
+                .setSigningKey(key)
+                .build()
+                .parseClaimsJws(token)
+                .getBody();
+    }
+
+}
