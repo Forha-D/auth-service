@@ -43,7 +43,7 @@ public class AuthController {
     return ResponseEntity.ok(apiResponse);
     }
 
-@PostMapping("/refresh")
+    @PostMapping("/refresh")
     public ApiResponse<LoginResponse> refresh(@RequestBody RefreshRequest request) {
 
     LoginResponse response = authService.refreshToken(request);
