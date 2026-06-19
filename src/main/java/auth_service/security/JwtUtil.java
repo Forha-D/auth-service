@@ -29,6 +29,7 @@ public class JwtUtil {
     public String generateAccessToken(String email, List<String> roles) {
     SecretKey key = Keys.hmacShaKeyFor(secretKey.getBytes(StandardCharsets.UTF_8));
     return Jwts.builder()
+            .setIssuer("auth-service") 
             .setSubject(email)
             .claim("roles", roles) // Add roles as a claim
             .setIssuedAt(new Date())
@@ -40,6 +41,7 @@ public class JwtUtil {
     public String generateRefreshToken(String email) {
         SecretKey key = Keys.hmacShaKeyFor(secretKey.getBytes(StandardCharsets.UTF_8));
         return Jwts.builder()
+                .setIssuer("auth-service") 
                 .setSubject(email)
                 .setIssuedAt(new Date())
                 .setExpiration(new Date(System.currentTimeMillis() + REFRESH_TOKEN_VALIDITY))

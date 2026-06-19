@@ -18,7 +18,9 @@ import java.util.List;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
-
+import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.client.HttpServerErrorException;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestTemplate;
 //import java.util.HashMap;
 import java.util.Map;
@@ -37,9 +39,9 @@ public class AuthService {
     @Value("${services.user.url}")
     private String userServiceUrl;
 
-    public AuthService(UserRepository userRepository, JwtUtil JwtUtil) {
+    public AuthService(UserRepository userRepository, RestTemplate restTemplate, JwtUtil JwtUtil) {
         this.userRepository = userRepository;
-        this.restTemplate = new RestTemplate();
+        this.restTemplate = restTemplate;
         this.JwtUtil = JwtUtil;// For testing without Spring context
     }
 
@@ -82,17 +84,44 @@ public class AuthService {
     }
 
   private void notifyUserService(User user) {
+    Map<String, String> payload = Map.of("email", user.getEmail());
+    String url = userServiceUrl + "/internal/user";
+
+    int maxRetries = 3;
+    long backoffMs = 200;
+
+    for (int attempt = 1; attempt <= maxRetries; attempt++) {
         try {
-            Map<String, String> payload = Map.of("email", user.getEmail());
-            restTemplate.postForObject(userServiceUrl + "/internal/user", payload, String.class);
-        } catch (Exception e) {
-            log.error("User service notification failed for email={}: {}", user.getEmail(), e.getMessage());
-            // Delete the saved user to avoid inconsistent state,
-            // OR use a distributed saga / outbox pattern for production
+            restTemplate.postForObject(url, payload, String.class);
+            return; // success, exit
+        } catch (HttpServerErrorException e) {
+            // 5xx — retryable
+            log.warn("User service 5xx on attempt {}/{}: {}", attempt, maxRetries, e.getMessage());
+        } catch (ResourceAccessException e) {
+            // network error — retryable
+            log.warn("User service unreachable on attempt {}/{}: {}", attempt, maxRetries, e.getMessage());
+        } catch (HttpClientErrorException e) {
+            // 4xx — not retryable, fail immediately
+            log.error("User service rejected request (4xx): {}", e.getMessage());
             userRepository.delete(user);
-            throw new CustomException(503, "Signup failed: downstream service unreachable");
+            throw new CustomException(503, "Signup failed: user service rejected request");
+        }
+
+        if (attempt < maxRetries) {
+            try {
+                Thread.sleep(backoffMs * attempt); // 200ms → 400ms → 600ms
+            } catch (InterruptedException ie) {
+                Thread.currentThread().interrupt();
+                break;
+            }
         }
     }
+
+    // all retries exhausted
+    log.error("User service unreachable after {} attempts for email={}", maxRetries, user.getEmail());
+    userRepository.delete(user);
+    throw new CustomException(503, "Signup failed: downstream service unreachable");
+}
 
 
 
