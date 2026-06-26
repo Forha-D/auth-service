@@ -17,8 +17,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-//import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 
 
 public class JwtAuthFilter extends OncePerRequestFilter {
@@ -64,18 +64,18 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             String email = claims.getSubject();
 
             // Extract roles from JWT
-            // Safe extraction
-           List<?> rawRoles = claims.get("roles", List.class);
+            Object rolesClaim = claims.get("roles");
+            List<SimpleGrantedAuthority> authorities;
 
-           List<String> roles = rawRoles.stream()
-                .map(Object::toString)
-                .toList();
-
-            //  Convert roles → Spring authorities
-            List<SimpleGrantedAuthority> authorities =
-                    roles.stream()
-                    .map(role -> new SimpleGrantedAuthority("ROLE_" + role))
-                    .toList();
+            if (rolesClaim instanceof List<?> rawRoles) {
+                authorities = rawRoles.stream()
+                        .filter(Objects::nonNull)
+                        .map(String::valueOf)
+                        .map(role -> new SimpleGrantedAuthority("ROLE_" + role))
+                        .toList();
+            } else {
+                authorities = List.of();
+            }
 
             //  SET authentication (critical)
             UsernamePasswordAuthenticationToken auth =
